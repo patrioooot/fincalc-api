@@ -1,6 +1,8 @@
 """Тесты методов 9–10: кредитный калькулятор и план накоплений."""
 from __future__ import annotations
 
+import allure
+
 from sqlalchemy import func, select
 
 from app.models import LoanCalculation
@@ -8,6 +10,16 @@ from app.models import LoanCalculation
 
 # ---------- POST /api/v1/loans/calculate ----------
 
+pytestmark = [
+    allure.epic("FinCalc API"),
+    allure.feature("Калькуляторы"),
+    allure.tag("api"),
+]
+
+
+@allure.story("POST /api/v1/loans/calculate")
+@allure.title("Кредит: аннуитетный платёж и переплата")
+@allure.severity(allure.severity_level.CRITICAL)
 def test_loan_calculation_returns_annuity_values(client):
     response = client.post(
         "/api/v1/loans/calculate",
@@ -22,6 +34,8 @@ def test_loan_calculation_returns_annuity_values(client):
     assert data["created_at"]
 
 
+@allure.story("POST /api/v1/loans/calculate")
+@allure.title("Кредит под 0%: платёж = сумма / срок")
 def test_loan_zero_rate(client):
     response = client.post(
         "/api/v1/loans/calculate",
@@ -34,6 +48,9 @@ def test_loan_zero_rate(client):
     assert data["overpayment"] == 0.0
 
 
+@allure.story("POST /api/v1/loans/calculate")
+@allure.title("Кредит: расчёт сохраняется в БД")
+@allure.severity(allure.severity_level.CRITICAL)
 def test_loan_calculation_is_saved_to_database(client, db_session):
     response = client.post(
         "/api/v1/loans/calculate",
@@ -54,6 +71,8 @@ def test_loan_calculation_is_saved_to_database(client, db_session):
     assert record.overpayment == 136769.4
 
 
+@allure.story("POST /api/v1/loans/calculate")
+@allure.title("Кредит: история расчётов накапливается")
 def test_loan_history_accumulates(client, db_session):
     for months in (6, 12, 24):
         client.post(
@@ -63,6 +82,8 @@ def test_loan_history_accumulates(client, db_session):
     assert db_session.scalar(select(func.count()).select_from(LoanCalculation)) == 3
 
 
+@allure.story("POST /api/v1/loans/calculate")
+@allure.title("Кредит: неверные входные данные → 422")
 def test_loan_validation(client):
     bad_payloads = [
         {"amount": 0, "annual_rate": 10, "months": 12},
@@ -78,6 +99,9 @@ def test_loan_validation(client):
 
 # ---------- POST /api/v1/savings/plan ----------
 
+@allure.story("POST /api/v1/savings/plan")
+@allure.title("Накопления под 0%: месяцы = ceil(остаток / взнос)")
+@allure.severity(allure.severity_level.CRITICAL)
 def test_savings_plan_zero_rate(client):
     response = client.post(
         "/api/v1/savings/plan",
@@ -92,6 +116,9 @@ def test_savings_plan_zero_rate(client):
     assert data["final_amount"] == 120000
 
 
+@allure.story("POST /api/v1/savings/plan")
+@allure.title("Накопления под 12%: проценты сокращают срок")
+@allure.severity(allure.severity_level.CRITICAL)
 def test_savings_plan_with_interest(client):
     response = client.post(
         "/api/v1/savings/plan",
@@ -106,6 +133,8 @@ def test_savings_plan_with_interest(client):
     assert data["final_amount"] == 126825.03
 
 
+@allure.story("POST /api/v1/savings/plan")
+@allure.title("Накопления: цель уже достигнута → 0 месяцев")
 def test_savings_plan_goal_already_reached(client):
     response = client.post(
         "/api/v1/savings/plan",
@@ -118,6 +147,8 @@ def test_savings_plan_goal_already_reached(client):
     assert data["total_deposited"] == 0
 
 
+@allure.story("POST /api/v1/savings/plan")
+@allure.title("Накопления: цель недостижима → 422 с текстом")
 def test_savings_plan_impossible_returns_422_with_message(client):
     response = client.post(
         "/api/v1/savings/plan",
@@ -127,6 +158,8 @@ def test_savings_plan_impossible_returns_422_with_message(client):
     assert "недостижима" in response.json()["detail"]
 
 
+@allure.story("POST /api/v1/savings/plan")
+@allure.title("Накопления: неверные данные → 422")
 def test_savings_plan_validation(client):
     bad_payloads = [
         {"goal": 0, "current": 0, "monthly_deposit": 1000, "annual_rate": 0},
@@ -138,6 +171,9 @@ def test_savings_plan_validation(client):
         assert client.post("/api/v1/savings/plan", json=payload).status_code == 422, payload
 
 
+@allure.story("POST /api/v1/savings/plan")
+@allure.title("Накопления: значения по умолчанию")
+@allure.severity(allure.severity_level.MINOR)
 def test_savings_plan_uses_defaults(client):
     response = client.post("/api/v1/savings/plan", json={"goal": 12000, "monthly_deposit": 1000})
     assert response.status_code == 200
@@ -146,6 +182,9 @@ def test_savings_plan_uses_defaults(client):
 
 # ---------- служебные эндпоинты ----------
 
+@allure.story("GET /health")
+@allure.title("Health-check отвечает ok")
+@allure.severity(allure.severity_level.MINOR)
 def test_health_endpoint(client):
     response = client.get("/health")
     assert response.status_code == 200

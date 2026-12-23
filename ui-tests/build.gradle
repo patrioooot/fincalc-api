@@ -1,0 +1,86 @@
+plugins {
+    id 'java'
+    // Плагин Allure для Gradle: добавляет задачи allureReport и allureServe
+    // (аналог того, что показано в видео: 07:54 «плагин allure для gradle»)
+    id 'io.qameta.allure' version '2.12.0'
+}
+
+group = 'com.fincalc'
+version = '1.0'
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+dependencies {
+    // JUnit 5
+    testImplementation platform('org.junit:junit-bom:5.11.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // Selenide — обёртка над Selenium (как в видео: 45:49 «allure + selenide»)
+    testImplementation 'com.codeborne:selenide:7.5.1'
+
+    // Allure: JUnit 5 адаптер + модуль для Selenide (скриншоты при падении)
+    testImplementation 'io.qameta.allure:allure-junit5:2.29.1'
+    testImplementation 'io.qameta.allure:allure-selenide:2.29.1'
+
+    // AspectJ-агент — «наблюдатель», который позволяет Allure видеть шаги @Step
+    // (как в видео: 09:04 «тестовый наблюдатель aspectjweaver»)
+    testImplementation 'org.aspectj:aspectjweaver:1.9.22.1'
+}
+
+allure {
+    // Версия Allure CLI, которой плагин будет генерировать отчёт
+    version = '2.30.0'
+}
+
+tasks.withType(Test).configureEach {
+    // По умолчанию намеренно падающий демо-тест (тег demo-fail) исключён из прогона.
+    // Чтобы показать преподавателю «что будет, если тест не пройдёт»:
+    //   ./gradlew test -DdemoFail=true
+    useJUnitPlatform {
+        if (System.getProperty('demoFail') == 'true') {
+            includeTags 'demo-fail'
+        } else {
+            excludeTags 'demo-fail'
+        }
+    }
+
+    // Всегда запускаем тесты заново и чистим прошлые результаты Allure,
+    // чтобы в отчёт не попали устаревшие прогоны
+    outputs.upToDateWhen { false }
+    doFirst {
+        delete layout.buildDirectory.dir('allure-results')
+    }
+
+    // Адрес тестируемого приложения и режим браузера можно переопределить из командной строки:
+    //   ./gradlew test -DbaseUrl=https://fincalc-api.onrender.com -Dheadless=false
+    systemProperty 'baseUrl', System.getProperty('baseUrl', 'http://localhost:8000')
+    systemProperty 'headless', System.getProperty('headless', 'true')
+    systemProperty 'browser', System.getProperty('browser', 'chrome')
+
+    // Необязательные параметры для нестандартного окружения (CI, контейнеры):
+    //   -DchromeBinary=/usr/bin/chromium  -Dwebdriver.chrome.driver=/usr/bin/chromedriver
+    ['chromeBinary', 'webdriver.chrome.driver'].each { key ->
+        if (System.getProperty(key)) {
+            systemProperty key, System.getProperty(key)
+        }
+    }
+
+    // Подключаем aspectjweaver как javaagent, чтобы работали шаги @Step
+    def aspectj = configurations.testRuntimeClasspath.find { it.name.startsWith('aspectjweaver') }
+    if (aspectj != null) {
+        jvmArgs "-javaagent:${aspectj.absolutePath}"
+    }
+
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat 'short'
+    }
+}

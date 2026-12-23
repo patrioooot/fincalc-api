@@ -1,0 +1,79 @@
+name: tests + allure report
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run API tests (pytest + Allure)
+        run: pytest
+
+      - name: Start API for UI tests
+        if: always()
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/health && break
+            sleep 1
+          done
+
+      - name: Run UI tests (Gradle + Selenide + Allure)
+        if: always()
+        working-directory: ui-tests
+        run: ./gradlew test --no-daemon --console=plain
+
+      - name: Install Allure CLI
+        if: always()
+        run: |
+          curl -sSL -o allure.tgz https://github.com/allure-framework/allure2/releases/download/2.30.0/allure-2.30.0.tgz
+          tar -xzf allure.tgz
+          echo "$PWD/allure-2.30.0/bin" >> "$GITHUB_PATH"
+
+      - name: Generate combined Allure report (API + UI)
+        if: always()
+        run: |
+          mkdir -p ui-tests/build/allure-results
+          allure generate allure-results ui-tests/build/allure-results -o allure-report --clean
+
+      - name: Upload allure-report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report
+          path: allure-report
+
+      # Публикует отчёт на GitHub Pages (ветка gh-pages).
+      # Чтобы ссылка заработала: Settings -> Pages -> Source: Deploy from a branch -> gh-pages / (root).
+      - name: Deploy Allure report to GitHub Pages
+        if: always() && github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./allure-report
+          publish_branch: gh-pages

@@ -1,4 +1,4 @@
-# FinCalc API — учебный проект по тестированию
+# FinCalc API
 
 REST API для учёта личных финансов: **10 методов с расчётами внутри**, база данных SQLite (SQLAlchemy),
 **103 API-теста** (pytest) + **3 UI-теста** (Gradle, Selenide), отчёты **Allure**, демо «что будет, если тест упадёт» и всё готово к выкладке на хостинг.
@@ -256,78 +256,6 @@ cd ui-tests
 3. ставит Allure CLI и собирает **общий отчёт** API + UI: `allure generate allure-results ui-tests/build/allure-results -o allure-report --clean`;
 4. загружает отчёт артефактом `allure-report` (вкладка Actions → запуск → Artifacts);
 5. публикует отчёт на GitHub Pages (ветка `gh-pages`).
-
-Чтобы ссылка на отчёт заработала: в репозитории **Settings → Pages → Source: Deploy from a branch → Branch: `gh-pages`, папка `/ (root)` → Save**.
-Через пару минут после push отчёт откроется по адресу `https://<твой-логин>.github.io/fincalc-api/`.
-
-## Соответствие видео про Allure
-
-| В видео | У нас |
-|---|---|
-| 03:55 зависимости Allure | Python: `allure-pytest` в `requirements.txt`; Java: `allure-junit5`, `allure-selenide` в `ui-tests/build.gradle` |
-| 07:54 плагин Allure для Gradle | `id 'io.qameta.allure' version '2.12.0'`; задачи `allureReport` и `allureServe` |
-| 09:04 aspectjweaver | зависимость + `-javaagent:aspectjweaver-*.jar` в `ui-tests/build.gradle` |
-| 15:12 папка allure-results | `allure-results/` (pytest.ini) и `ui-tests/build/allure-results` |
-| 17:48 allureReport и открытие отчёта | `allure serve allure-results` для pytest; `./gradlew allureReport` / `allureServe` для UI |
-| 23:10 информативные поля | `@Epic`, `@Feature`, `@Story`, `@Title`/`@DisplayName`, `@Severity`, теги; `environment.properties`, `categories.json` |
-| 27:47 Retries | `pytest --reruns 2` (pytest-rerunfailures), попытки с одним `historyId` |
-| 30:00 скриншот на упавших тестах | `AllureSelenide().screenshots(true)` — PNG в шаг «Screenshot»; для API-тестов аналог — вложения «Тело запроса» / «Ответ» в каждом шаге |
-| 34:18 вложение в результат | `allure.attach(...)` в `AllureTestClient`, скриншоты Selenide |
-| 45:49 Allure + Selenide | `ui-tests/src/test/java/com/fincalc/ui/BaseUiTest.java`, `SwaggerUiTest.java` |
-| 48:17 логер для Selenide | `SelenideLogger.addListener("allure", new AllureSelenide()...)` |
-| 54:36 Allure для Maven | не используется: у нас Gradle (Java) и pytest (Python) |
-
-## Выкладка на хостинг
-
-### Вариант 1: Render.com (бесплатно, проще всего)
-
-1. Залей проект в репозиторий на GitHub (файл `fincalc.db` и `__pycache__` не коммитить — они в `.gitignore`).
-2. Зарегистрируйся на https://render.com (вход через GitHub).
-3. **New → Web Service** → выбрать репозиторий.
-   - Runtime: Python
-   - Build Command: `pip install -r requirements.txt`
-   - Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - Instance Type: Free
-   - Environment Variables: `PYTHON_VERSION=3.12.7`, `SEED_DEMO=1`
-4. Либо проще: **New → Blueprint** и указать репозиторий — Render сам прочитает `render.yaml`.
-5. Через 2–3 минуты сервис будет доступен по адресу вида `https://fincalc-api.onrender.com`.
-   Документация: `https://fincalc-api.onrender.com/docs`.
-
-Нюансы бесплатного тарифа Render: сервис «засыпает» после ~15 минут простоя (первый запрос после сна отвечает 30–60 секунд),
-а диск временный — после передеплоя база пересоздаётся с демо-данными. Для сдачи задания это нормально.
-
-### Вариант 2: любой хостинг с Docker (VPS, Amvera, Timeweb Cloud, Railway, Fly.io)
-
-В проекте есть `Dockerfile`:
-
-```bash
-docker build -t fincalc-api .
-docker run -p 8000:8000 fincalc-api
-```
-
-На хостинге достаточно указать репозиторий (или загрузить архив) — он соберёт образ и запустит контейнер.
-Порт задаётся переменной `PORT` (по умолчанию 8000).
-
-### Вариант 3: просто показать преподавателю с ноутбука
-
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-и открыть `http://<ваш-ip>:8000/docs`.
-
-## Возможные вопросы преподавателя
-
-- **Почему SQLite?** Не требует установки сервера БД, файл создаётся сам. Код через `DATABASE_URL` готов к PostgreSQL — нужно только поменять URL и добавить драйвер.
-- **Где именно «расчёт внутри»?** В `app/calculations.py` — чистые функции; роутеры берут данные из БД, вызывают функцию и возвращают результат. Так формулы тестируются отдельно от HTTP и БД.
-- **Чем unit-тесты отличаются от тестов API?** `test_calculations.py` проверяет только математику (быстро, без БД). Остальные файлы — интеграционные: HTTP-запрос → валидация → БД (в памяти) → расчёт → JSON.
-- **Что происходит при неверных данных?** Pydantic возвращает 422 (например, отрицательная сумма), `CalculationError` — 422 с понятным текстом (например, цель недостижима), неизвестная валюта — 404.
-- **Деньги во float — это точно?** Для учебного проекта допустимо; в продакшене суммы хранят в копейках (int) или `Decimal`/`Numeric`, чтобы избежать погрешностей округления. Все ответы округляются до 2 знаков (`round`).
-
-- **Зачем в проекте Allure и как он связан с видео?** Видео показывает Allure в Java/Gradle-проекте с Selenium и Selenide. У нас две части:
-  (1) API-тесты на Python — для них используется `allure-pytest` (то же самое: шаги, вложения, epic/feature/story, environment);
-  (2) отдельный модуль `ui-tests/` на Gradle + Selenide + Allure, который проверяет Swagger UI и делает скриншоты при падении — ровно как в видео.
-  Таблица соответствия таймкодов — в разделе «Соответствие видео про Allure».
 - **Где посмотреть отчёт Allure?** Локально: `pytest`, затем `allure serve allure-results`; для UI-тестов: `cd ui-tests && ./gradlew allureServe`.
   В CI (GitHub Actions) отчёт собирается автоматически и публикуется на GitHub Pages (ветка `gh-pages`, включить в Settings → Pages).
 �я на GitHub Pages (ветка `gh-pages`, включить в Settings → Pages).
